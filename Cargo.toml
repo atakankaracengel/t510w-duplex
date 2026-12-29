@@ -2,8 +2,8 @@
 name = "t510w-duplex"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
-description = "Manual duplex printing GUI for Brother DCP-T510W and other CUPS printers"
+rust-version = "1.97"
+description = "Manual duplex printing GUI for Brother DCP-T510W and other system printers"
 license = "MIT"
 repository = "https://github.com/atakankaracengel/t510w-duplex"
 keywords = ["brother", "cups", "duplex", "pdf", "printing"]
@@ -14,3 +14,7 @@ eframe = "0.38.1"
 hayro = "0.10.0"
 lopdf = "0.48.0"
 rfd = "0.18.0"
+
+[target.'cfg(windows)'.dependencies]
+tempfile = "3.27.0"
+winprint = { version = "0.4.2", default-features = false }

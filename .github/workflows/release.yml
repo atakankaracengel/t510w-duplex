@@ -1,0 +1,172 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  create-draft:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$TAG" --draft --title "T510W Duplex $TAG" --generate-notes --verify-tag
+
+  windows:
+    name: Windows x86_64 executable
+    needs: create-draft
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build Windows executable
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Package Windows executable
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/x86_64-pc-windows-msvc/release/t510w-duplex.exe \
+            dist/t510w-duplex-windows-x86_64.exe
+          cd dist
+          sha256sum t510w-duplex-windows-x86_64.exe > SHA256SUMS-windows.txt
+
+      - name: Upload Windows assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$TAG" \
+            dist/t510w-duplex-windows-x86_64.exe \
+            dist/SHA256SUMS-windows.txt \
+            --clobber
+
+  macos:
+    name: macOS universal app
+    needs: create-draft
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Build Apple Silicon binary
+        run: cargo build --release --locked --target aarch64-apple-darwin
+
+      - name: Build Intel binary
+        run: cargo build --release --locked --target x86_64-apple-darwin
+
+      - name: Create universal app bundle
+        run: |
+          mkdir -p "bundle/T510W Duplex.app/Contents/MacOS" \
+            "bundle/T510W Duplex.app/Contents/Resources" \
+            dmg dist
+          lipo -create \
+            target/aarch64-apple-darwin/release/t510w-duplex \
+            target/x86_64-apple-darwin/release/t510w-duplex \
+            -output "bundle/T510W Duplex.app/Contents/MacOS/t510w-duplex"
+          cp packaging/macos/Info.plist "bundle/T510W Duplex.app/Contents/Info.plist"
+          printf 'APPL????' > "bundle/T510W Duplex.app/Contents/PkgInfo"
+          mv "bundle/T510W Duplex.app" dmg/
+          hdiutil create \
+            -volname "T510W Duplex" \
+            -srcfolder dmg \
+            -ov \
+            -format UDZO \
+            dist/t510w-duplex-macos-universal.dmg
+          cd dist
+          shasum -a 256 t510w-duplex-macos-universal.dmg > SHA256SUMS-macos.txt
+
+      - name: Upload macOS assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$TAG" \
+            dist/t510w-duplex-macos-universal.dmg \
+            dist/SHA256SUMS-macos.txt \
+            --clobber
+
+  linux:
+    name: Linux x86_64 binary
+    needs: create-draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install Linux GUI dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libegl1-mesa-dev \
+            libgl1-mesa-dev \
+            libfontconfig1-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxkbcommon-dev \
+            libxrandr-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxcb1-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Build Linux binary
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu
+
+      - name: Package Linux binary
+        run: |
+          mkdir -p dist/package
+          cp target/x86_64-unknown-linux-gnu/release/t510w-duplex dist/package/
+          cp README.md LICENSE dist/package/
+          tar -C dist/package -czf dist/t510w-duplex-linux-x86_64.tar.gz .
+          cd dist
+          sha256sum t510w-duplex-linux-x86_64.tar.gz > SHA256SUMS-linux.txt
+
+      - name: Upload Linux assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$TAG" \
+            dist/t510w-duplex-linux-x86_64.tar.gz \
+            dist/SHA256SUMS-linux.txt \
+            --clobber
+
+  publish:
+    name: Publish release
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$TAG" --draft=false

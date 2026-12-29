@@ -325,7 +325,7 @@ impl T510wDuplexApp {
         match cups::print_pdf(
             &pdf_path,
             &printer,
-            &plan.first_pass_ranges,
+            &plan.first_pass_pages,
             "T510W manual duplex - even side",
             &options,
         ) {
@@ -358,7 +358,7 @@ impl T510wDuplexApp {
         match cups::print_pdf(
             &pdf_path,
             &printer,
-            &plan.second_pass_ranges,
+            &plan.second_pass_pages,
             "T510W manual duplex - odd side",
             &options,
         ) {
@@ -734,8 +734,14 @@ impl T510wDuplexApp {
                     .hint_text("Brother_DCP_T510W"),
             );
             if self.printers.is_empty() {
+                #[cfg(unix)]
                 ui.small(
                     egui::RichText::new("No CUPS printer found; type the queue name manually.")
+                        .color(MUTED),
+                );
+                #[cfg(windows)]
+                ui.small(
+                    egui::RichText::new("No printer found; type the printer name manually.")
                         .color(MUTED),
                 );
             }
@@ -768,13 +774,22 @@ impl T510wDuplexApp {
             );
 
             ui.horizontal_wrapped(|ui| {
+                #[cfg(unix)]
                 ui.checkbox(&mut self.fit_to_page, "Fit");
                 ui.checkbox(&mut self.dry_run, "Dry run");
             });
             if self.dry_run {
+                #[cfg(unix)]
                 ui.small(
                     egui::RichText::new(
                         "Dry run is on: no job is sent; the lp command is written to the log",
+                    )
+                    .color(AMBER),
+                );
+                #[cfg(windows)]
+                ui.small(
+                    egui::RichText::new(
+                        "Dry run is on: no job is sent; the Windows job preview is written to the log",
                     )
                     .color(AMBER),
                 );
@@ -869,7 +884,7 @@ impl T510wDuplexApp {
                             }
                             Ok(output) => {
                                 ui.small(
-                                    egui::RichText::new(format!("Kuyruk:\n{output}")).color(MUTED),
+                                    egui::RichText::new(format!("Queue:\n{output}")).color(MUTED),
                                 );
                             }
                             Err(error) => {
@@ -968,12 +983,19 @@ impl T510wDuplexApp {
                             ui.end_row();
                         });
                     ui.checkbox(&mut self.monochrome, "Black & white");
-                    ui.small("Write one extra `lp -o` value per line.");
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.extra_options)
-                            .desired_rows(3)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("print-quality=4\noutput-bin=face-down"),
+                    #[cfg(unix)]
+                    {
+                        ui.small("Write one extra `lp -o` value per line.");
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.extra_options)
+                                .desired_rows(3)
+                                .desired_width(f32::INFINITY)
+                                .hint_text("print-quality=4\noutput-bin=face-down"),
+                        );
+                    }
+                    #[cfg(windows)]
+                    ui.small(
+                        "Extra `lp -o` values are Unix-only; Windows uses native printer defaults.",
                     );
                 });
             });
