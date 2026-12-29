@@ -49,6 +49,7 @@ jobs:
           sha256sum t510w-duplex-windows-x86_64.exe > SHA256SUMS-windows.txt
 
       - name: Upload Windows assets
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
